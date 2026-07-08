@@ -3,7 +3,7 @@
 > Shared GitHub Actions workflows, AI tooling, and engineering automation  
 > used across all KustodyFi repositories.
 
-📊 **[View Presentation →](./PRESENTATION.md)**
+📊 **[View Presentation → 2026-07-08-engineering-automation.md](./2026-07-08-engineering-automation.md)**
 
 ---
 
