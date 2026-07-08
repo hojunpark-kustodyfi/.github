@@ -1,0 +1,53 @@
+name: Daily AI Progress Report (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      repo_name:
+        description: "Human-readable repo name shown in the report"
+        required: true
+        type: string
+      language:
+        description: "Primary language: kotlin | typescript | python | mixed"
+        required: false
+        type: string
+        default: 'kotlin'
+      src_path:
+        description: "Path to source files (relative to repo root)"
+        required: false
+        type: string
+        default: 'src'
+      file_extension:
+        description: "Source file extension: .kt | .ts | .tsx | .py"
+        required: false
+        type: string
+        default: '.kt'
+    secrets:
+      GEMINI_API_KEY:
+        required: true
+      GOOGLE_CHAT_WEBHOOK_URL:
+        required: true
+
+jobs:
+  daily-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run daily report
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          REPO_NAME: ${{ inputs.repo_name }}
+          LANGUAGE: ${{ inputs.language }}
+          SRC_PATH: ${{ inputs.src_path }}
+          FILE_EXT: ${{ inputs.file_extension }}
+        run: |
+          curl -fsSL \
+            https://raw.githubusercontent.com/KustodyFi/.github/main/scripts/daily_report.sh \
+            | bash
