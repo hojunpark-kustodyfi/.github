@@ -1,0 +1,104 @@
+name: AI Test Runner (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      repo_name:
+        description: "Repository display name"
+        required: true
+        type: string
+      space_id:
+        description: "Google Chat space ID"
+        required: true
+        type: string
+      test_command:
+        description: "Command to run tests (e.g. ./gradlew test, npm test, pytest)"
+        required: false
+        type: string
+        default: './gradlew test'
+      results_dir:
+        description: "JUnit XML results directory"
+        required: false
+        type: string
+        default: 'build/test-results/test'
+      watch_prefixes:
+        description: "Thread prefixes (must match generator config)"
+        required: false
+        type: string
+        default: '[FEAT-,[BUG-'
+    secrets:
+      GOOGLE_CHAT_SERVICE_ACCOUNT_JSON:
+        required: true
+
+jobs:
+  run-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install google-api-python-client google-auth
+
+      - name: Download shared scripts
+        run: |
+          mkdir -p .ai-scripts
+          BASE="https://raw.githubusercontent.com/KustodyFi/.github/main/scripts"
+          curl -fsSL "$BASE/read_chat_thread.py"    -o .ai-scripts/read_chat_thread.py
+          curl -fsSL "$BASE/report_ci_results.py"   -o .ai-scripts/report_ci_results.py
+
+      - name: Set up JDK (Kotlin repos)
+        if: contains(inputs.test_command, 'gradlew')
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Node (TypeScript repos)
+        if: contains(inputs.test_command, 'npm') || contains(inputs.test_command, 'pnpm')
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Node dependencies
+        if: contains(inputs.test_command, 'npm') || contains(inputs.test_command, 'pnpm')
+        run: npm ci
+
+      - name: Run tests
+        id: run_tests
+        continue-on-error: true
+        run: ${{ inputs.test_command }}
+
+      - name: Read Chat threads (for reply context)
+        env:
+          GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_CHAT_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 .ai-scripts/read_chat_thread.py \
+            --space-id "${{ inputs.space_id }}" \
+            --watch-prefixes "${{ inputs.watch_prefixes }}" \
+            --output threads.json
+
+      - name: Post results to Google Chat
+        env:
+          GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_CHAT_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 .ai-scripts/report_ci_results.py \
+            --results-dir "${{ inputs.results_dir }}" \
+            --threads threads.json \
+            --space-id "${{ inputs.space_id }}" \
+            --repo-name "${{ inputs.repo_name }}" \
+            --run-url "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Fail if tests failed
+        if: steps.run_tests.outcome == 'failure'
+        run: exit 1

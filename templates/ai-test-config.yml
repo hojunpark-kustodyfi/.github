@@ -1,0 +1,44 @@
+# .ai-test-config.yml — Per-Repo AI Test Pipeline Configuration
+# Copy this file to the ROOT of your repo and customize.
+# Values here are referenced in your caller workflows.
+
+# ─── Google Chat ─────────────────────────────────────────────────────────────
+chat:
+  space_id: "YOUR_SPACE_ID"         # Google Chat space ID
+                                    # Find at: chat.google.com → space → URL
+  watch_prefixes:                   # Thread prefixes AI will process
+    - "[FEAT-"
+    - "[BUG-"
+  skip_prefixes:                    # Thread prefixes to ignore
+    - "[SPIKE-"
+    - "[CHORE-"
+
+# ─── Test Generation ─────────────────────────────────────────────────────────
+tests:
+  output_dir: "tests/generated"     # Where AI writes test files
+                                    # This path is protected by CODEOWNERS
+  # language and framework are AUTO-DETECTED from your codebase.
+  # Only set these if auto-detection is wrong:
+  # language: kotlin                # kotlin | typescript | python
+  # framework: junit5               # junit5 | jest | vitest | pytest
+
+# ─── CI / Test Runner ────────────────────────────────────────────────────────
+ci:
+  test_command: "./gradlew test"    # Command to run tests
+                                    # kotlin: ./gradlew test
+                                    # typescript: npm test
+                                    # python: pytest
+  results_dir: "build/test-results/test"  # JUnit XML output dir
+                                    # kotlin: build/test-results/test
+                                    # typescript: test-results
+                                    # python: (use --pytest-json flag)
+
+# ─── Integrity ────────────────────────────────────────────────────────────────
+integrity:
+  pm_github_user: "KustodyFi-JaeLee"   # GitHub username required for test approval
+  require_approval: true                 # Set false only for fully automated repos
+
+# ─── Notifications ───────────────────────────────────────────────────────────
+notifications:
+  post_results_to_thread: true     # Post CI results back to originating thread
+  post_on_failure_only: false      # true = only notify when tests fail

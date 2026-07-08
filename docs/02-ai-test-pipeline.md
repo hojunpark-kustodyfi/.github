@@ -1,10 +1,10 @@
 # Feature 2 — AI Spec-to-Test Pipeline
 
-**Status: 📋 PROPOSAL**  
+**Status: ✅ IMPLEMENTED — awaiting secrets to activate**  
 **Target repos:** kustodyfi-dev-core, front-end-demo
 
-> This document describes a planned feature, not yet implemented.  
-> It is shared with team leads and contractors as a roadmap item.
+> Code is complete and merged. Activation requires Google Chat service account and Gemini API key.  
+> See: [Prerequisites](#prerequisites-before-activation)
 
 ---
 
@@ -234,23 +234,29 @@ notifications:
 
 | Phase | Work | Status |
 |---|---|---|
-| **Phase 1** | `read_chat_thread.py` — Google Chat API reader | 📋 Planned |
-| **Phase 2** | `generate_tests.py` — Gemini test generator | 📋 Planned |
-| **Phase 3** | `ai-test-generator.yml` — reusable workflow | 📋 Planned |
-| **Phase 4** | CODEOWNERS + branch protection setup | 📋 Planned |
-| **Phase 5** | `report_ci_results.py` — post results to Chat | 📋 Planned |
-| **Phase 6** | Rollout to kustodyfi-dev-core + front-end-demo | 📋 Planned |
+| **Phase 1** | `read_chat_thread.py` — Google Chat API reader | ✅ Done |
+| **Phase 2** | `generate_tests.py` — Gemini test generator | ✅ Done |
+| **Phase 3** | `ai-test-generator.yml` — reusable workflow | ✅ Done |
+| **Phase 4** | `ai-test-runner.yml` + `report_ci_results.py` | ✅ Done |
+| **Phase 5** | Templates + per-repo config system | ✅ Done |
+| **Phase 6** | Activate on kustodyfi-dev-core + front-end-demo | ⏳ Awaiting secrets |
 
 ---
 
-## Prerequisites (before implementation can start)
+## Prerequisites (before activation)
 
-1. **Google Chat API service account** — needed to read thread history  
-   (Webhooks are write-only; a service account JSON is required to read)
+1. **Google Chat API service account JSON** — needed to read thread history  
+   Google Cloud Console → IAM → Service Accounts → Create → grant Chat API scope → download JSON  
+   Encode as base64 → set as GitHub Secret: `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` (org-level)
 
-2. **Thread naming adoption** — PM starts using `[FEAT-NNN]` convention in Chat
+2. **Thread naming adoption** — PM starts creating threads with `[FEAT-NNN]` prefix in Chat
 
-3. **GitHub branch protection** — configured per repo to enforce CODEOWNERS
+3. **GitHub branch protection** — configure per repo:  
+   Settings → Branches → main → Require PR review → Require CODEOWNERS review
+
+4. **Add CODEOWNERS** — copy `templates/CODEOWNERS` to repo root and update PM username
+
+5. **Add caller workflows** — copy from `templates/` into `.github/workflows/` of each repo
 
 ---
 

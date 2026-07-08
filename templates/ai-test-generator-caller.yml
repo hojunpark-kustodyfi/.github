@@ -1,0 +1,23 @@
+# AI Test Generator — Caller Workflow Template
+# Copy this file to: .github/workflows/ai-test-generator.yml in your repo
+# Then customize the `with:` section below.
+
+name: AI Test Generator
+
+on:
+  schedule:
+    - cron: '0 15 * * *'   # midnight KST (15:00 UTC)
+  workflow_dispatch:         # allows manual trigger
+
+jobs:
+  generate:
+    uses: KustodyFi/.github/.github/workflows/ai-test-generator.yml@main
+    with:
+      repo_name: YOUR-REPO-NAME              # ← change this
+      space_id: YOUR_CHAT_SPACE_ID           # ← change this (from .ai-test-config.yml)
+      src_path: src/main/kotlin              # ← change for your language
+      test_output_dir: tests/generated       # ← where tests will be written
+      watch_prefixes: '[FEAT-,[BUG-'         # ← which thread prefixes to watch
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_CHAT_SERVICE_ACCOUNT_JSON }}

@@ -10,7 +10,7 @@
 | # | Feature | Status | Description |
 |---|---|---|---|
 | 1 | [Daily AI Progress Report](./docs/01-daily-progress-report.md) | ✅ **LIVE** | Nightly Gemini-powered report to Google Chat |
-| 2 | [AI Spec-to-Test Pipeline](./docs/02-ai-test-pipeline.md) | 📋 **PROPOSAL** | Chat threads → AI generates tests → PM-gated PR |
+| 2 | [AI Spec-to-Test Pipeline](./docs/02-ai-test-pipeline.md) | ✅ **IMPLEMENTED** | Chat threads → AI generates tests → PM-gated PR |
 
 ---
 

@@ -1,0 +1,21 @@
+# AI Test Runner — Caller Workflow Template
+# Copy this file to: .github/workflows/ai-test-runner.yml in your repo
+
+name: AI Test Runner
+
+on:
+  schedule:
+    - cron: '30 15 * * *'  # 00:30 KST (runs after generator at 00:00)
+  workflow_dispatch:
+
+jobs:
+  run:
+    uses: KustodyFi/.github/.github/workflows/ai-test-runner.yml@main
+    with:
+      repo_name: YOUR-REPO-NAME              # ← same as generator
+      space_id: YOUR_CHAT_SPACE_ID           # ← same as generator
+      test_command: './gradlew test'         # ← change: npm test | pytest | etc.
+      results_dir: 'build/test-results/test' # ← change for your framework
+      watch_prefixes: '[FEAT-,[BUG-'         # ← same as generator
+    secrets:
+      GOOGLE_CHAT_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_CHAT_SERVICE_ACCOUNT_JSON }}
