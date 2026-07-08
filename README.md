@@ -3,6 +3,8 @@
 > Shared GitHub Actions workflows, AI tooling, and engineering automation  
 > used across all KustodyFi repositories.
 
+📊 **[View Presentation →](./PRESENTATION.md)**
+
 ---
 
 ## 🗂️ Features
