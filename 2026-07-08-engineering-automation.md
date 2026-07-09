@@ -6,15 +6,22 @@
 ---
 ---
 
-## 📌 The Problem
+## 📌 배경 — 왜 이게 필요했나
 
-We build fast. Contractors push code daily.  
-But as a PM and CISO, I couldn't answer two simple questions:
+우리는 외부 컨트랙터와 함께 빠르게 제품을 만들어가고 있습니다.
 
-> **"What actually happened in the codebase today?"**  
-> **"Is the code doing what we agreed it should do?"**
+하지만 PM 입장에서 항상 불편한 지점이 있었습니다.
 
-The answers were buried in git logs, Slack threads, and memory.
+> **컨트랙터가 우리가 원하는 방향으로 코드를 짜고 있는가?**  
+> **얼마나 효율적으로, 얼마나 생산적으로 일하고 있는가?**
+
+커밋 로그를 직접 뒤지거나, 매번 미팅을 잡아서 물어보지 않으면 알 방법이 없었습니다.  
+그렇다고 매일 코드 리뷰를 직접 할 수는 없는 노릇이고.
+
+**필요한 건 두 가지였습니다.**
+
+하나 — 오늘 어떤 코드가 추가됐는지, 그게 우리가 합의한 스펙과 맞는지를 자동으로 파악하는 것.  
+둘 — 대화에서 나온 요구사항이 실제로 테스트로 검증되고 있는지를 추적하는 것.
 
 ---
 ---
