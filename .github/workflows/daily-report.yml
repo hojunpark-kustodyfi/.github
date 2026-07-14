@@ -22,31 +22,72 @@ on:
         required: false
         type: string
         default: '.kt'
+      gemini_secret_id:
+        description: "Optional override; defaults to caller variable GEMINI_SECRET_ID"
+        required: false
+        type: string
+        default: ''
+      gemini_model:
+        description: "Gemini model used for report analysis"
+        required: false
+        type: string
+        default: 'gemini-3.5-flash'
+      google_chat_secret_id:
+        description: "Optional override; defaults to caller variable GOOGLE_CHAT_SECRET_ID"
+        required: false
+        type: string
+        default: ''
     secrets:
       GEMINI_API_KEY:
-        required: true
+        description: "Deprecated compatibility input; AWS Secrets Manager is used instead"
+        required: false
       GOOGLE_CHAT_WEBHOOK_URL:
-        required: true
+        description: "Deprecated compatibility input; AWS Secrets Manager is used instead"
+        required: false
 
 jobs:
   daily-report:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
 
+      - name: Validate AWS configuration
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_DAILY_REPORT_ROLE_ARN }}
+          GEMINI_SECRET_ID: ${{ inputs.gemini_secret_id || vars.GEMINI_SECRET_ID }}
+          GOOGLE_CHAT_SECRET_ID: ${{ inputs.google_chat_secret_id || vars.GOOGLE_CHAT_SECRET_ID }}
+        run: |
+          test -n "$AWS_ROLE_ARN" || { echo "AWS_DAILY_REPORT_ROLE_ARN variable is required" >&2; exit 1; }
+          test -n "$GEMINI_SECRET_ID" || { echo "GEMINI_SECRET_ID variable or input is required" >&2; exit 1; }
+          test -n "$GOOGLE_CHAT_SECRET_ID" || { echo "GOOGLE_CHAT_SECRET_ID variable or input is required" >&2; exit 1; }
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.0.2
+        with:
+          role-to-assume: ${{ vars.AWS_DAILY_REPORT_ROLE_ARN }}
+          role-session-name: github-daily-report
+          aws-region: ap-northeast-2
+
       - name: Run daily report
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
           REPO_NAME: ${{ inputs.repo_name }}
           LANGUAGE: ${{ inputs.language }}
           SRC_PATH: ${{ inputs.src_path }}
           FILE_EXT: ${{ inputs.file_extension }}
+          GEMINI_SECRET_ID: ${{ inputs.gemini_secret_id || vars.GEMINI_SECRET_ID }}
+          GEMINI_MODEL: ${{ inputs.gemini_model }}
+          GOOGLE_CHAT_SECRET_ID: ${{ inputs.google_chat_secret_id || vars.GOOGLE_CHAT_SECRET_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          AWS_REGION: ap-northeast-2
         run: |
           curl -fsSL \
             https://raw.githubusercontent.com/KustodyFi/.github/main/scripts/daily_report.sh \
