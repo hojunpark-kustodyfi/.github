@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import io
 import os
 import pathlib
 import subprocess
@@ -17,6 +18,48 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import daily_report  # noqa: E402
+
+
+def sample_report_state(model: str) -> daily_report.ReportState:
+    config = daily_report.Config(repo_name="example", gemini_model=model)
+    window = daily_report.ReportWindow.yesterday_kst(
+        datetime(2026, 7, 15, 9, 0, tzinfo=daily_report.KST)
+    )
+    evidence = {
+        "C01": daily_report.EvidenceItem("C01", "abc1234", "commit: example"),
+        "F01": daily_report.EvidenceItem("F01", "src/app.py", "file status: M"),
+    }
+    return daily_report.ReportState(
+        config=config,
+        window=window,
+        report_base="base",
+        report_head="head",
+        diff_base="base",
+        report_range="base..head",
+        base_label="base",
+        head_label="head",
+        commit_count=1,
+        merge_count=0,
+        changed_files=["src/app.py"],
+        changed_status=["M\tsrc/app.py"],
+        new_files=[],
+        insertions=1,
+        deletions=0,
+        categories={
+            "product": 1,
+            "test": 0,
+            "infra": 0,
+            "config": 0,
+            "docs": 0,
+            "other": 0,
+        },
+        evidence=evidence,
+        architecture_evidence="",
+        code_snapshot="src/app.py: def changed()",
+        total_source_files=1,
+        total_loc=10,
+        extras="테스트 파일 0개",
+    )
 
 
 class EvidenceSanitizationTests(unittest.TestCase):
@@ -170,6 +213,169 @@ class DeliveryTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["text"], message)
         self.assertNotIn("�", payload["text"])
+
+
+class ModelCallTests(unittest.TestCase):
+    @staticmethod
+    def api_response(payload: dict[str, object]) -> mock.MagicMock:
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(payload).encode(
+            "utf-8"
+        )
+        return response
+
+    def test_default_model_is_gemma_4_31b(self) -> None:
+        self.assertEqual(
+            daily_report.Config.from_env({"REPO_NAME": "example"}).gemini_model,
+            "gemma-4-31b-it",
+        )
+
+    def test_gemma_uses_forced_function_calling(self) -> None:
+        analyzer = daily_report.ReportAnalyzer(
+            sample_report_state("gemma-4-31b-it"), "test-key"
+        )
+        delivery_schema = analyzer._schemas()[0]
+        expected = {
+            "core": {"text": "핵심 변경", "evidence_id": "C01"},
+            "changes": [
+                {"text": "변경 하나", "evidence_id": "F01"},
+                {"text": "변경 둘", "evidence_id": "C01"},
+            ],
+        }
+        response = self.api_response(
+            {
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "submit_delivery_analysis",
+                                        "args": expected,
+                                    }
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        )
+        with (
+            mock.patch.object(
+                daily_report.urllib.request, "urlopen", return_value=response
+            ) as urlopen,
+            mock.patch.object(daily_report.sys, "stderr", new=io.StringIO()),
+        ):
+            actual = analyzer._call("delivery", "분석", delivery_schema, 640)
+
+        self.assertEqual(actual, expected)
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        generation_config = payload["generationConfig"]
+        self.assertEqual(
+            generation_config["thinkingConfig"]["thinkingLevel"], "minimal"
+        )
+        self.assertNotIn("responseSchema", generation_config)
+        self.assertEqual(payload["toolConfig"]["functionCallingConfig"]["mode"], "ANY")
+        self.assertEqual(
+            payload["tools"][0]["functionDeclarations"][0]["parameters"],
+            delivery_schema,
+        )
+
+    def test_gemini_override_keeps_structured_output(self) -> None:
+        analyzer = daily_report.ReportAnalyzer(
+            sample_report_state("gemini-3.5-flash"), "test-key"
+        )
+        architecture_schema = analyzer._schemas()[1]
+        expected = {"architecture": {"text": "구조 변경", "evidence_id": "F01"}}
+        response = self.api_response(
+            {
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {"text": json.dumps(expected, ensure_ascii=False)}
+                            ]
+                        },
+                    }
+                ]
+            }
+        )
+        with (
+            mock.patch.object(
+                daily_report.urllib.request, "urlopen", return_value=response
+            ) as urlopen,
+            mock.patch.object(daily_report.sys, "stderr", new=io.StringIO()),
+        ):
+            actual = analyzer._call("architecture", "분석", architecture_schema, 384)
+
+        self.assertEqual(actual, expected)
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        generation_config = payload["generationConfig"]
+        self.assertEqual(generation_config["thinkingConfig"]["thinkingLevel"], "low")
+        self.assertEqual(generation_config["responseSchema"], architecture_schema)
+        self.assertNotIn("tools", payload)
+
+    def test_gemma_full_analysis_uses_four_validated_calls(self) -> None:
+        analyzer = daily_report.ReportAnalyzer(
+            sample_report_state("gemma-4-31b-it"), "test-key"
+        )
+        delivery = {
+            "core": {"text": "핵심 변경", "evidence_id": "C01"},
+            "changes": [
+                {"text": "변경 하나", "evidence_id": "F01"},
+                {"text": "변경 둘", "evidence_id": "C01"},
+            ],
+        }
+        architecture = {"architecture": {"text": "구조 변경", "evidence_id": "F01"}}
+        quality = {"quality": {"text": "검증 대상", "evidence_id": "F01"}}
+        verified = {**delivery, **architecture, **quality}
+
+        def function_response(
+            role: str, arguments: dict[str, object]
+        ) -> mock.MagicMock:
+            return self.api_response(
+                {
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": f"submit_{role}_analysis",
+                                            "args": arguments,
+                                        }
+                                    }
+                                ]
+                            },
+                        }
+                    ]
+                }
+            )
+
+        responses = [
+            function_response("delivery", delivery),
+            function_response("architecture", architecture),
+            function_response("quality", quality),
+            function_response("verify", verified),
+        ]
+        with (
+            mock.patch.object(
+                daily_report.urllib.request, "urlopen", side_effect=responses
+            ) as urlopen,
+            mock.patch.object(daily_report.sys, "stderr", new=io.StringIO()),
+        ):
+            report = analyzer.run()
+
+        self.assertEqual(urlopen.call_count, 4)
+        self.assertEqual(analyzer.call_count, 4)
+        self.assertIn("*🔍 오늘의 핵심*", report)
+        self.assertIn("• 핵심 변경 [근거: abc1234]", report)
+        self.assertIn("• 구조 변경 [근거: app.py]", report)
 
 
 class GitCollectionTests(unittest.TestCase):

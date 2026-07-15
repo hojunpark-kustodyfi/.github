@@ -96,7 +96,7 @@ class Config:
     language: str = "kotlin"
     src_path: str = "src"
     file_ext: str = ".kt"
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemma-4-31b-it"
     gemini_api_key: str = ""
     gemini_secret_id: str = ""
     google_chat_webhook_url: str = ""
@@ -116,7 +116,7 @@ class Config:
             language=values.get("LANGUAGE", "kotlin").strip().lower(),
             src_path=values.get("SRC_PATH", "src").strip(),
             file_ext=values.get("FILE_EXT", ".kt").strip(),
-            gemini_model=values.get("GEMINI_MODEL", "gemini-3.5-flash").strip(),
+            gemini_model=values.get("GEMINI_MODEL", "gemma-4-31b-it").strip(),
             gemini_api_key=values.get("GEMINI_API_KEY", "").strip(),
             gemini_secret_id=values.get("GEMINI_SECRET_ID", "").strip(),
             google_chat_webhook_url=values.get("GOOGLE_CHAT_WEBHOOK_URL", "").strip(),
@@ -1045,7 +1045,7 @@ JSON 필드에는 별표·글머리·섹션 제목을 넣지 않습니다.
 - 각 항목은 결론부터 쓴 text와 증거 카탈로그의 evidence_id 하나만 포함합니다."""
 
 
-class GeminiAnalyzer:
+class ReportAnalyzer:
     MAX_CALLS = 4
 
     def __init__(self, state: ReportState, api_key: str):
@@ -1067,6 +1067,14 @@ class GeminiAnalyzer:
                 item.label.replace("\\", "/").lower(),
             )
         }
+
+    @property
+    def is_gemma(self) -> bool:
+        return self.state.config.gemini_model.startswith("gemma-")
+
+    @property
+    def model_label(self) -> str:
+        return "Gemma" if self.is_gemma else "Gemini"
 
     def _item_schema(self) -> dict[str, object]:
         return {
@@ -1127,7 +1135,7 @@ class GeminiAnalyzer:
         max_output_tokens: int,
     ) -> dict[str, object]:
         if self.call_count >= self.MAX_CALLS:
-            raise ReportError("Gemini 호출 예산 초과")
+            raise ReportError("AI 모델 호출 예산 초과")
         self.call_count += 1
         role_prompt = (
             self.prompt
@@ -1135,16 +1143,40 @@ class GeminiAnalyzer:
             + instruction
             + "\n요청한 JSON 필드 외에는 출력하지 마세요.\n</role_task>"
         )
-        payload = {
-            "contents": [{"parts": [{"text": role_prompt}]}],
-            "generationConfig": {
-                "temperature": 0.1,
-                "maxOutputTokens": max_output_tokens,
-                "thinkingConfig": {"thinkingLevel": "low"},
-                "responseMimeType": "application/json",
-                "responseSchema": schema,
-            },
+        generation_config: dict[str, object] = {
+            "temperature": 0.1,
+            "maxOutputTokens": max_output_tokens,
+            "thinkingConfig": {"thinkingLevel": "minimal" if self.is_gemma else "low"},
         }
+        payload: dict[str, object] = {
+            "contents": [{"parts": [{"text": role_prompt}]}],
+            "generationConfig": generation_config,
+        }
+        function_name = f"submit_{role}_analysis"
+        if self.is_gemma:
+            # Gemma 4 is not listed for JSON Schema structured outputs. It does
+            # support function calling, so force one schema-validated call and
+            # treat its arguments as data; no function is actually executed.
+            payload["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": function_name,
+                            "description": "검증된 일일 리포트 분석 결과를 제출합니다.",
+                            "parameters": schema,
+                        }
+                    ]
+                }
+            ]
+            payload["toolConfig"] = {
+                "functionCallingConfig": {
+                    "mode": "ANY",
+                    "allowedFunctionNames": [function_name],
+                }
+            }
+        else:
+            generation_config["responseMimeType"] = "application/json"
+            generation_config["responseSchema"] = schema
         request = urllib.request.Request(
             self.url,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -1163,7 +1195,7 @@ class GeminiAnalyzer:
         finish_reason = candidate.get("finishReason", "UNKNOWN")
         usage = data.get("usageMetadata") or {}
         print(
-            f"Gemini[{role}] {self.call_count}/{self.MAX_CALLS}: "
+            f"{self.model_label}[{role}] {self.call_count}/{self.MAX_CALLS}: "
             f"finishReason={finish_reason}, "
             f"promptTokens={usage.get('promptTokenCount', 0)}, "
             f"outputTokens={usage.get('candidatesTokenCount', 0)}, "
@@ -1172,9 +1204,21 @@ class GeminiAnalyzer:
         )
         if finish_reason != "STOP":
             raise ReportError(f"{role}: 비정상 종료 {finish_reason}")
+        parts = candidate.get("content", {}).get("parts", [])
+        if self.is_gemma:
+            for part in parts:
+                function_call = part.get("functionCall") or {}
+                if function_call.get("name") != function_name:
+                    continue
+                arguments = function_call.get("args")
+                if not isinstance(arguments, dict):
+                    raise ReportError(f"{role}: 함수 호출 인자 형식 오류")
+                return arguments
+            raise ReportError(f"{role}: 구조화된 함수 호출 응답 없음")
+
         answer = "\n".join(
             str(part.get("text", "")).strip()
-            for part in candidate.get("content", {}).get("parts", [])
+            for part in parts
             if part.get("text") and not part.get("thought", False)
         ).strip()
         if not answer:
@@ -1278,7 +1322,7 @@ class GeminiAnalyzer:
         except (
             Exception
         ) as error:  # Verification is optional; the validated draft is safe to use.
-            print(f"Gemini[verify] 초안 사용: {error}", file=sys.stderr)
+            print(f"{self.model_label}[verify] 초안 사용: {error}", file=sys.stderr)
             result = draft
 
         core = result["core"]
@@ -1308,24 +1352,27 @@ class GeminiAnalyzer:
 
 
 def analyze_report(state: ReportState) -> ReportState:
-    """Use Gemini only where semantic interpretation is required."""
+    """Use the configured model only where semantic interpretation is required."""
 
     if state.config.skip_gemini_analysis:
-        print("Gemini 분석 생략 (수동 연결 테스트)")
+        print("AI 분석 생략 (수동 연결 테스트)")
         return replace(
             state,
             ai_response="(AI 분석 생략 — 수동 연결 테스트)",
             analysis_label="AI 분석 생략",
         )
     if state.commit_count == 0 and state.changed_count == 0:
-        print("변경 없음 — Gemini 분석 불필요")
+        print("변경 없음 — AI 분석 불필요")
         return replace(
             state,
             ai_response="분석 기간에 mainline 코드 변경이 없습니다.",
             analysis_label="자동 집계",
         )
 
-    print("Gemini 역할별 분석 중... (최대 4/5 RPM)")
+    model_label = (
+        "Gemma" if state.config.gemini_model.startswith("gemma-") else "Gemini"
+    )
+    print(f"{model_label} 역할별 분석 중... (최대 4회)")
     try:
         api_key = resolve_gemini_api_key(state.config)
     except ReportError as error:
@@ -1336,12 +1383,12 @@ def analyze_report(state: ReportState) -> ReportState:
             analysis_label="AI 분석 생략",
         )
     try:
-        response = GeminiAnalyzer(state, api_key).run()
+        response = ReportAnalyzer(state, api_key).run()
     except Exception as error:
         response = f"(AI 분석 실패: {error})"
         label = "AI 분석 실패"
     else:
-        label = "Gemini 분석"
+        label = f"{model_label} 분석"
     return replace(state, ai_response=response, analysis_label=label)
 
 
@@ -1401,6 +1448,7 @@ def run_pipeline(
     state = analyze_report(state)
     completion = {
         "Gemini 분석": "AI 분석 완료",
+        "Gemma 분석": "AI 분석 완료",
         "자동 집계": "자동 집계 완료",
     }.get(state.analysis_label, f"{state.analysis_label} 완료")
     print(completion)
@@ -1420,7 +1468,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--dry-run", action="store_true", help="Google Chat에 보내지 않고 메시지만 출력"
     )
     parser.add_argument(
-        "--skip-gemini", action="store_true", help="Gemini 분석을 생략하고 지표만 생성"
+        "--skip-gemini",
+        "--skip-ai",
+        dest="skip_gemini",
+        action="store_true",
+        help="AI 분석을 생략하고 지표만 생성",
     )
     return parser.parse_args(argv)
 

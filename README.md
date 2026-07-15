@@ -11,7 +11,7 @@
 
 | # | Feature | Status | Description |
 |---|---|---|---|
-| 1 | [Daily AI Progress Report](./docs/01-daily-progress-report.md) | ✅ **LIVE** | Nightly Gemini-powered report to Google Chat |
+| 1 | [Daily AI Progress Report](./docs/01-daily-progress-report.md) | ✅ **LIVE** | Nightly Gemma-powered report to Google Chat |
 | 2 | [AI Spec-to-Test Pipeline](./docs/02-ai-test-pipeline.md) | ✅ **IMPLEMENTED** | Chat threads → AI generates tests → PM-gated PR |
 
 ---
@@ -24,7 +24,7 @@
 │   ├── daily-report.yml          ← Reusable: nightly progress report
 │   └── ai-test-generator.yml     ← Reusable: AI test generation (coming)
 scripts/
-├── daily_report.py               ← Daily report pipeline (Gemini + Google Chat)
+├── daily_report.py               ← Daily report pipeline (Gemma + Google Chat)
 └── generate_tests.py             ← AI test generator (coming)
 templates/
 ├── daily-report-caller.yml       ← Copy into any repo to enable daily report

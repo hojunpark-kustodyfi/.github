@@ -28,10 +28,10 @@ on:
         type: string
         default: ''
       gemini_model:
-        description: "Gemini model used for report analysis"
+        description: "Gemini API hosted model used for report analysis"
         required: false
         type: string
-        default: 'gemini-3.5-flash'
+        default: 'gemma-4-31b-it'
       google_chat_secret_id:
         description: "Optional override; defaults to caller variable GOOGLE_CHAT_SECRET_ID"
         required: false
