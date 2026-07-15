@@ -90,5 +90,5 @@ jobs:
           AWS_REGION: ap-northeast-2
         run: |
           curl -fsSL \
-            https://raw.githubusercontent.com/KustodyFi/.github/main/scripts/daily_report.sh \
-            | bash
+            https://raw.githubusercontent.com/KustodyFi/.github/main/scripts/daily_report.py \
+            | python3

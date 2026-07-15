@@ -24,7 +24,7 @@
 │   ├── daily-report.yml          ← Reusable: nightly progress report
 │   └── ai-test-generator.yml     ← Reusable: AI test generation (coming)
 scripts/
-├── daily_report.sh               ← Daily report script (Gemini + Google Chat)
+├── daily_report.py               ← Daily report pipeline (Gemini + Google Chat)
 └── generate_tests.py             ← AI test generator (coming)
 templates/
 ├── daily-report-caller.yml       ← Copy into any repo to enable daily report
